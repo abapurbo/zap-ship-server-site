@@ -2,7 +2,7 @@ require('dotenv').config()
 const express = require('express');
 const cors = require('cors')
 const morgan = require('morgan')
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const app = express();
 const port = process.env.PORT || 3000
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
@@ -36,16 +36,48 @@ async function run() {
         const DB = client.db('zap_ship_db');
         const parcelsCollection = DB.collection('parcels');
         const paymentsCollection = DB.collection('payments');
-
+        // parcel payment details 
+        app.get('/parcel/:id', async (req, res) => {
+            const id = req.params.id;
+            console.log('hello',id)
+            const query = { _id: new ObjectId(id) };
+            const parcel = await parcelsCollection.findOne(query);
+            res.send(parcel);
+        })
         //    payments session api
-          app.post('/create-checkout-session', async(req,res)=>{
-            const paymentInfo=req.body;
-             const amount = parseInt(paymentInfo.cost) * 100;
-          })
+        app.post('/create-checkout-session', async (req, res) => {
+            const paymentInfo = req.body;
+            const amount = parseInt(paymentInfo.cost) * 100;
+            const session = await stripe.checkout.sessions.create({
+                line_items: [
+                    {
+                        price_data: {
+                            currency:'usd',
+                            unit_amount: amount,
+                            product_data: {
+                                name: `Please pay for: ${paymentInfo.parcelName}`,
+                            },
+                        },
+                        quantity: 1,
+                    },
+                ],
+                customer_email:paymentInfo.senderEmail,
+                mode: 'payment',
+                success_url: `${process.env.SITE_DOMAIN_URL}/dashboard/payment-success`,
+                cancel_url: `${process.env.SITE_DOMAIN_URL}/dashboard/payment-cancelled`,
+            });
+            res.send({url:session.url })
+        })
+        //this method delete a parcels information from database;
+        app.delete('/parcels/:id', async (req, res) => {
+            const id = req.params.id;
+            const query = { _id: new ObjectId(id) };
+            const result = await parcelsCollection.deleteOne(query);
+            res.send(result);
 
-          
+        })
 
-        // this method return data in client site 
+        //this method return data in client site 
         app.get('/parcels', async (req, res) => {
             const query = {};
             const { email } = req.query
@@ -59,7 +91,7 @@ async function run() {
 
         })
 
-        // this method create a parcels information and added in database
+        //this method create a parcels information and added in database
         app.post('/parcels', async (req, res) => {
             const parcel = req.body;
             const result = await parcelsCollection.insertOne(parcel);
@@ -69,7 +101,7 @@ async function run() {
 
 
 
-        // Send a ping to confirm a successful connection
+        //Send a ping to confirm a successful connection
         await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You successfully connected to MongoDB!");
     } finally {
