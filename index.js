@@ -44,7 +44,6 @@ async function run() {
             const parcel = await parcelsCollection.findOne(query);
             res.send(parcel);
         })
-        //    payments session api
         app.post('/create-checkout-session', async (req, res) => {
             const paymentInfo = req.body;
             const amount = parseInt(paymentInfo.cost) * 100;
